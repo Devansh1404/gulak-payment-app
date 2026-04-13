@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Gulak Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    background:#071226;
+    color:white;
+    font-family:Arial;
+}
+
+.container {
+    max-width:1100px;
+    margin:auto;
+    padding:20px;
+}
+
+.grid {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:20px;
+}
+
+.card {
+    background:#0f1d35;
+    padding:20px;
+    border-radius:16px;
+}
+
+.balance {
+    background:linear-gradient(135deg,#1d4ed8,#2563eb);
+    font-size:26px;
+}
+
+/* 🔥 PAY SECTION */
+.pay-options {
+    display:flex;
+    justify-content:space-around;
+}
+
+.pay-box {
+    background:#13213c;
+    padding:30px;
+    border-radius:16px;
+    width:160px;
+    text-align:center;
+    cursor:pointer;
+    font-size:18px;
+    transition:0.3s;
+}
+
+.pay-box:hover {
+    transform:scale(1.05);
+    background:#1a2d50;
+}
+
+/* PEOPLE */
+.people {
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:10px;
+}
+
+.person {
+    background:#13213c;
+    padding:10px;
+    border-radius:10px;
+    text-align:center;
+    cursor:pointer;
+}
+
+/* TRANSACTIONS */
+.tx {
+    background:#13213c;
+    padding:10px;
+    margin-top:10px;
+    border-radius:10px;
+}
+
+/* INPUT + BUTTON */
+button {
+    padding:10px;
+    border:none;
+    border-radius:8px;
+    background:#2563eb;
+    color:white;
+    margin-top:10px;
+}
+
+input {
+    width:100%;
+    padding:10px;
+    margin:5px 0;
+    border-radius:8px;
+    border:none;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>💰 Gulak</h1>
+
+<div class="grid">
+
+<!-- BALANCE -->
+<div class="card balance">
+    <div id="userName"></div>
+    <div id="balance"></div>
+</div>
+
+<!-- PAY -->
+<div class="card">
+    <h3>Pay</h3>
+
+    <div class="pay-options">
+
+        <div class="pay-box" onclick="openModal('upi')">
+            <div style="font-size:32px;">💳</div>
+            UPI
+        </div>
+
+        <div class="pay-box" onclick="openModal('mobile')">
+            <div style="font-size:32px;">📱</div>
+            Mobile
+        </div>
+
+    </div>
+</div>
+
+<!-- PEOPLE -->
+<div class="card">
+    <h3>People</h3>
+    <div class="people" id="peopleList"></div>
+</div>
+
+<!-- TRANSACTIONS -->
+<div class="card">
+    <h3>Transactions</h3>
+    <div id="txList"></div>
+</div>
+
+<!-- ANALYTICS -->
+<div class="card" style="grid-column: span 2;">
+    <h3>Analytics</h3>
+    <canvas id="chart" style="max-height:300px;"></canvas>
+</div>
+
+</div>
+</div>
+
+<!-- MODAL -->
+<div id="modal" style="
+display:none;
+position:fixed;
+top:0;left:0;
+width:100%;height:100%;
+background:rgba(0,0,0,0.7);
+justify-content:center;
+align-items:center;
+">
+
+<div style="background:#0f1d35; padding:20px; border-radius:12px; width:300px;">
+
+<h3 id="modalTitle"></h3>
+
+<input id="modalInput">
+<input id="modalAmount" placeholder="Amount">
+<input id="modalCategory" placeholder="Category">
+
+<button onclick="makePayment()">Pay</button>
+<button onclick="closeModal()">Cancel</button>
+
+</div>
+</div>
+
+<script>
+
+const senderId = localStorage.getItem("userId");
+
+if(!senderId){
+    alert("Login first");
+    window.location.href="login.html";
+}
+
+// WALLET
+fetch(`/users/wallet/${senderId}`)
+.then(res=>res.json())
+.then(data=>{
+    document.getElementById("userName").innerText="User: "+data.userName;
+    document.getElementById("balance").innerText="₹"+data.balance;
+});
+
+// PEOPLE
+fetch(`/users/all`)
+.then(res=>res.json())
+.then(users=>{
+    const div=document.getElementById("peopleList");
+
+    users.forEach(u=>{
+        if(u.id!=senderId){
+            const p=document.createElement("div");
+            p.className="person";
+            p.innerText=u.name;
+
+            p.onclick=()=>{
+                openModal("upi");
+                document.getElementById("modalInput").value=u.upiId;
+            };
+
+            div.appendChild(p);
+        }
+    });
+});
+
+// TRANSACTIONS
+fetch(`/users/transactions/${senderId}`)
+.then(res=>res.json())
+.then(list=>{
+    const div=document.getElementById("txList");
+
+    list.forEach(tx=>{
+        const item=document.createElement("div");
+        item.className="tx";
+
+        if(tx.senderId==senderId){
+            item.innerText=`Paid ₹${tx.amount} to ${tx.receiverName}`;
+        }else{
+            item.innerText=`Received ₹${tx.amount} from ${tx.senderName}`;
+        }
+
+        div.appendChild(item);
+    });
+});
+
+// ANALYTICS
+fetch(`/users/analytics/${senderId}`)
+.then(res=>res.json())
+.then(data=>{
+    const labels=Object.keys(data.spending);
+    const values=Object.values(data.spending);
+
+    new Chart(document.getElementById("chart"),{
+        type:"pie",
+        data:{labels:labels,datasets:[{data:values}]}
+    });
+});
+
+// MODAL
+let type="";
+
+function openModal(t){
+    type=t;
+    document.getElementById("modal").style.display="flex";
+
+    if(t==="upi"){
+        document.getElementById("modalTitle").innerText="Pay via UPI";
+        document.getElementById("modalInput").placeholder="Enter UPI ID";
+    }else{
+        document.getElementById("modalTitle").innerText="Pay via Mobile";
+        document.getElementById("modalInput").placeholder="Enter Mobile Number";
+    }
+}
+
+function closeModal(){
+    document.getElementById("modal").style.display="none";
+}
+
+// PAYMENT
+function makePayment(){
+
+    const input=document.getElementById("modalInput").value;
+    const amount=document.getElementById("modalAmount").value;
+    const category=document.getElementById("modalCategory").value;
+
+    if(!input || !amount){
+        alert("Fill all fields");
+        return;
+    }
+
+    let url="";
+
+    if(type==="upi"){
+        url=`/users/send-money-upi?senderId=${senderId}&upiId=${input}&amount=${amount}&category=${category}`;
+    }else{
+        url=`/users/send-money-mobile?senderId=${senderId}&mobile=${input}&amount=${amount}&category=${category}`;
+    }
+
+    fetch(url,{method:"POST"})
+    .then(res=>res.json())
+    .then(data=>{
+        if(!data || data.receiverName===undefined){
+            alert("Payment failed");
+            return;
+        }
+
+        alert("Paid to "+data.receiverName);
+        closeModal();
+        location.reload();
+    });
+}
+
+</script>
+
+</body>
+</html>
